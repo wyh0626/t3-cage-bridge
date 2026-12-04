@@ -1,88 +1,79 @@
-# cage-bridge
+# t3-cage-bridge
 
-用 Mac 上的 [T3 Code](https://t3.codes) 桌面端，操作 [Cage](https://github.com/Lee-xeo/Claude-Cage) 虚拟机里的 Claude Code。Cage 不用改。
+用 Mac 本地这一套 [T3 Code](https://t3.codes)，直接拉起 [Cage](https://github.com/Lee-xeo/Claude-Cage) 虚拟机里的 Claude Code，并让虚拟机里的 Claude 反向把任务委派给 Mac 本地的 Codex。
 
-```
-Mac                              Cage 虚拟机
-T3 桌面端（只当界面） ── SSH ──→ T3 服务端（T3 自动安装）
-                                   └→ claude ──→ 联网走 Cage 的代理
-```
+Claude 继续待在 Cage 里保留各账号的专属代理出口；Codex 和会话管理留在 Mac 上；多个 Cage 账号可以在 T3 里同时开对话，不用来回切默认账号。
 
-目前**只支持 macOS**，只支持 Claude。这是个人项目，与 T3 Tools、Cage、Anthropic 均无关联。
+![Mac T3 Code 联动 Cage Claude 与本地 Codex](docs/architecture.png)
 
-## 准备
+> 仅支持 macOS。个人维护项目，与 T3 Tools、Cage、Anthropic 无关联。
 
-- macOS 14 以上，Cage 已打开，左下角显示“环境运行正常”
-- Mac 上已装 [T3 Code 桌面端](https://t3.codes/download)
-- 在 Cage 里用**自己的** Claude 账号登录过
-- 要用的项目文件夹已在 Cage 左侧“项目”里添加
+## 跟之前 SSH 方案的区别
 
-## 使用
+之前在[这篇文章](https://www.ainewslog.com/zh/guides/claude-code-cage-t3-code/)里用的是 **T3 SSH 远程环境**（旧版文档和脚本已归档至 [`archive/ssh-mode/`](archive/ssh-mode/)），虚拟机里要单独跑一套 T3 服务端。
 
-1. 下载 [connect.command](connect.command)，先看一遍内容。打开 Mac 自带的“终端”（不是 Cage 的），输入 `bash` 加空格，把文件拖进去，回车。
+换成现在这套 **Mac 单 T3 + Tailscale & `socat` 回连** 后：
 
-   它会显示要往 `~/.ssh/config` 加的内容，你输入 `y` 才写入，原文件先备份。连上后会给出下面要填的三样东西：**环境名**、**登录目录**、**项目路径**。
+- **虚拟机里的 Claude 可以直接叫 Mac 本地 Codex 干活**（通过同一套 Mac T3 的 `delegate_task`）。
+- **不用在客机再维护一套 T3 服务端**，项目、线程、父子任务全在 Mac 本机环境里。
+- **多账号并发切换**：新建对话时直接选 `Cage Claude 01`、`Cage Claude 02`，各走各的专属代理，互不干扰。
 
-2. T3：Settings → Environments → Add environment → SSH。只填 **SSH host or alias**（环境名），Username 和 Port 留空。第一次会在虚拟机里下载 T3 服务端（约 177 MB）。
+## 怎么配置
 
-3. T3：Settings → Providers，环境选刚加的那台，点 Claude，把登录目录填到 **CLAUDE_CONFIG_DIR path**，Binary path 不动，点右上角刷新。脚本说“留空”就不填。
+### 推荐：直接喂给 AI 配好
 
-4. Add project，环境选 Cage 那台，填项目路径（和 Mac 上一样）。
+仓库里的 [`AGENT_SETUP.md`](AGENT_SETUP.md) 是专门写给 AI Agent（Claude Code / Codex / Cursor 等）的完整执行手册。打开你本地的 AI 工具，把文件发给它，附下面这段话就行：
 
-5. 新建会话选 Claude，发“运行 hostname 和 pwd”。主机名和脚本显示的一致，就跑在虚拟机里。
-
-撤销：在 T3 里删除这个环境，然后：
-
-```bash
-bash connect.command undo
+```text
+按 AGENT_SETUP.md 帮我配置当前 Mac 和 Cage 环境，完成后按文档验收。
 ```
 
-## 注意
+AI 会自动识别你的 Cage 版本、账号列表以及每个账号有没有绑定专属代理（有就配三层转发，没有就配单层），配完还会自动验证 Claude（`Linux`）能否成功委派 Mac Codex（`Darwin`）。
 
-- **环境不要选本机**，从访达拖文件夹进 T3 也算本机，agent 会直接跑在 Mac 上。
-- **权限先别用 Full access**。共享的项目和 `.git` 会被直接修改，重要仓库先备份。
-- **先用 Current checkout，不用 worktree**。worktree 建在虚拟机里，却登记在共享的 `.git`。
-- 在 T3 里自己打开的外部网页由 Mac 加载，**不走 Cage 的代理**。
-- 不要在 Cage 环境里开 T3 Connect。
-- Cage 里所有项目共用一台虚拟机，彼此没有隔离；别把 SSH 私钥等凭据放进去。
-- 用自己的账号，不要共用或拷贝别人的登录目录，并遵守 Claude 的服务条款。
-- 求助时脚本输出里有你的路径和主机名，截图前遮一下。
+### 想自己看懂或手动配
+
+整套链路的核心只有三件事：
+
+1. **回连 Mac**：T3 启动 Claude 时会注入 `http://127.0.0.1:3773/mcp`。客机里的 `socat` 监听客机 `127.0.0.1:3773`，经 Cage 内置 Tailscale 的动态端口转回 Mac 的 `3773`。
+2. **穿透账号隔离网络**：Cage `0.2.3+` 给绑定了专属代理的账号分配了独立的 Linux NetNS，每个账号有自己的 `127.0.0.1`，看不到客机主网络的 `socat`。所以加一层私有 Unix Socket 把 `3773` 桥接进账号 NetNS——走本地文件套接字，不碰路由表，账号的公网出口完全不变。
+3. **包装脚本**：Mac 上每个账号放一个包装脚本（`~/.local/bin/claude-cage-t3-<编号>`），启动前自动刷新 Tailscale 端口、核对 Mac 的 `environmentId` 防止连错实例，并过滤掉 Cage CLI 输出到 stdout 的两行资源提示以免打断 JSON 握手。
+
+完整的 systemd 单元、包装脚本代码和逐层验收命令都在 [`AGENT_SETUP.md`](AGENT_SETUP.md) 里，手动配可以直接对照照抄。
+
+## 准备和注意
+
+- **软件版本**：macOS、Mac 端 T3 Code（已启用本地 Codex）、Claude Cage `>= 0.2.3`、Tailscale、`jq`，以及客机里的 `socat`。
+- **Tailscale 设置**：这套方案里 Mac 端 Tailscale 只用来接收 Cage 到 `3773` 的入站连接。建议在 Mac 的 Tailscale 设置里把 **Use Tailscale DNS**、**Use Tailscale subnets** 关掉，**Exit Node** 选 **None**，只保留 **Allow incoming connections** 开启，避免干扰本机现有的 VPN、代理或 DNS。
+- **旧 SSH 方案迁移**：如果之前用过 SSH 模式，客机的 `127.0.0.1:3773` 可能还被旧的远程 T3 进程占着，切换前需要先停掉它。
+- **关于 Worktree**：首次接入建议在普通项目目录验证；独立 Git worktree 的 `.git` 指向目录外的主仓库元数据，使用前先在客机确认 `git status`。
+
+## 日常使用
+
+打开 Mac 的 T3 Code，选**本机环境**，新建对话时选 **`Cage Claude 01`** 或 **`Cage Claude 02`**，直接跟 Claude 说把某步交给 Mac 本地的 Codex 就行：
+
+> 先分析一下当前模块，然后用 `delegate_task` 让 Mac 本地的 Codex 跑一下本地构建，把结果告诉我。
 
 ## 常见问题
 
 | 现象 | 原因 | 办法 |
 |---|---|---|
-| 脚本说“这里不是 Mac” | 在 Cage 的终端里运行了 | 用 Mac 自带的“终端” |
-| `Connection refused`，名字是 `lima-base…` | 选到了 Cage 的模板 | 换成脚本给出的名字 |
-| 重启后 `Connection refused` | 端口变了，或 Cage 没打开 | 打开 Cage；T3 里 Port 留空重新添加 |
-| Claude 灰色，Not authenticated | T3 没用到 Cage 的登录 | 填 CLAUDE_CONFIG_DIR path 再刷新 |
-| 突然变成未登录 | 在 Cage 里换了账号或重建了环境 | 重新运行脚本，改成新目录 |
-| 找不到项目目录 | 没在 Cage 里添加 | 先在 Cage 添加 |
+| Mac 上点 Tailscale 的 Sign in 没反应，或报 `terminating_for_disable` | macOS 网络扩展停用卡住了 | 保存工作后重启 Mac；重启后按钮仍不动的话，用 Tailscale CLI 拿登录链接在浏览器打开 |
+| Claude 能跑 Bash，但调 MCP 报 `ECONNREFUSED` | 该账号有独立 NetNS，没装账号级 `socat` | 按 `AGENT_SETUP.md` Phase 3.3 给该账号补装 UDS 中继和 NetNS 入口服务 |
+| 账号 `socat` 日志报 `Permission denied` | 系统服务开启了家目录和系统目录保护 | 把 socket 放到 `%t/t3-cage-mcp/`，用 `BindReadOnlyPaths` 只读映射进去 |
+| T3 启动 Claude 报 JSON 解析错或握手失败 | Cage 往 stdout 打印了两行 VM 资源提示 | 确认包装脚本用了 `bash` 且保留了 `strip_cage_banner`，预检命令加了 `</dev/null` |
+| 虚拟机重启后连不上 | 账号 NetNS 尚未初始化或 `socat` 绑在旧命名空间 | 包装脚本启动前会跑 `cage account run <编号> -- auth status` 并检查 `/proc/$pid/ns/net` 自动重启 |
 
-## 手动做法
+## 停用
 
-在 `~/.ssh/config` **开头**加一行：
+在 T3 里切回原 provider、结束 `Cage Claude *` 对话，然后在客机停掉转发服务即可：
 
-```
-Include ~/.claude-cage/state/lima/*/ssh.config
-```
-
-查环境名（忽略 `lima-base` 开头的）：
-
-```bash
-awk '/^Host /{print $2}' ~/.claude-cage/state/lima/*/ssh.config
+```sh
+systemctl --user disable --now t3-cage-mcp.service t3-cage-mcp-local-*.service
+sudo systemctl stop 't3-cage-mcp-account*.service'
 ```
 
-查登录目录：
+## 参考
 
-```bash
-ssh 环境名 'ls -d ~/.local/share/cage/claude-accounts/*/config'
-```
-
-登录目录由 Cage 在添加账号时生成，每个人不同。
-
-## 脚本做了什么
-
-- 读 Cage 生成的 `ssh.config`，找到环境名；跳过模板。
-- 经你确认，在 `~/.ssh/config` 开头加 `Include`。
-- SSH 进虚拟机，只查：`claude` 是否安装、哪个账号目录已登录（`claude auth status`）、共享了哪些项目。不读取登录凭据，不改 Cage。
+- 上一代 SSH 桥接笔记：[解决 Claude Code 本地环境问题的终极方案：Cage + T3 Code 配置指南](https://www.ainewslog.com/zh/guides/claude-code-cage-t3-code/)
+- [Claude Cage 官方文档](https://claude-cage.com/docs/) · [外部客户端接入讨论 #1253](https://github.com/Lee-xeo/Claude-Cage/issues/1253)
+- [Tailscale 与其他 VPN 共存说明](https://tailscale.com/docs/reference/faq/other-vpns)

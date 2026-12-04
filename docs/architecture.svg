@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 664" width="1000" height="664" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">Mac T3 Code、Cage Claude 与本地 Codex 的网络拓扑</title>
+  <desc id="arch-desc">Mac 上的 T3 Code 通过包装脚本启动 Cage 虚拟机内的 Claude Code，Claude 通过账号 NetNS 与客机 socat 经 Tailscale 回连 Mac T3 MCP 入口，从而委派任务给 Mac 本地 Codex。</desc>
+  <defs>
+    <marker id="ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#4f5d75"/>
+    </marker>
+    <marker id="blue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#2e5aa8"/>
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; fill: #2d3142; }
+    .hero { font-size: 26px; font-weight: 650; }
+    .zone { font-size: 20px; font-weight: 650; }
+    .label { font-size: 17px; font-weight: 600; }
+    .sub { font-size: 13.5px; fill: #4f5d75; }
+    .blue { font-size: 14.5px; fill: #2e5aa8; font-weight: 500; }
+  </style>
+
+  <rect width="1000" height="664" fill="#f5f5f5"/>
+
+  <text x="34" y="44" class="hero" text-anchor="start">Mac T3 Code 联动 Cage Claude 与本地 Codex</text>
+  <text x="35" y="72" class="sub" text-anchor="start">黑色箭头表示启动与委派，蓝色箭头表示 MCP 回连。工具结果沿原连接返回。</text>
+
+  <!-- Zones -->
+  <rect x="30" y="96" width="365" height="512" rx="10" fill="#eeeeef" stroke="#d1d2d6" stroke-width="1.4"/>
+  <rect x="605" y="96" width="365" height="512" rx="10" fill="#eeeeef" stroke="#d1d2d6" stroke-width="1.4"/>
+  <text x="55" y="132" class="zone" text-anchor="start">Mac 宿主机</text>
+  <text x="630" y="132" class="zone" text-anchor="start">Cage · Debian 客机</text>
+
+  <!-- Mac Nodes -->
+  <rect x="89" y="158" width="280" height="65" rx="10" fill="#ffffff" stroke="#bfc0c0" stroke-width="1.4"/>
+  <text x="229" y="185" class="label" text-anchor="middle">T3 Code</text>
+  <text x="229" y="207" class="sub" text-anchor="middle">统一管理会话、项目和 provider</text>
+
+  <rect x="89" y="268" width="280" height="65" rx="10" fill="#ffffff" stroke="#bfc0c0" stroke-width="1.4"/>
+  <text x="229" y="295" class="label" text-anchor="middle">本地 Codex</text>
+  <text x="229" y="317" class="sub" text-anchor="middle">由同一套 Mac T3 委派任务</text>
+
+  <rect x="89" y="506" width="280" height="65" rx="10" fill="#ffffff" stroke="#bfc0c0" stroke-width="1.4"/>
+  <text x="229" y="533" class="label" text-anchor="middle">T3 MCP 入口</text>
+  <text x="229" y="555" class="sub" text-anchor="middle">Mac Tailscale IP · TCP 3773 /mcp</text>
+
+  <!-- Guest Nodes -->
+  <rect x="631" y="158" width="312" height="65" rx="10" fill="#ffffff" stroke="#bfc0c0" stroke-width="1.4"/>
+  <text x="787" y="185" class="label" text-anchor="middle">Claude Code（支持多账号）</text>
+  <text x="787" y="207" class="sub" text-anchor="middle">保留各账号专属代理出口</text>
+
+  <rect x="631" y="278" width="312" height="65" rx="10" fill="#fff5ed" stroke="#bf4520" stroke-width="1.4"/>
+  <text x="787" y="305" class="label" text-anchor="middle">账号隔离网络内的 socat</text>
+  <text x="787" y="327" class="sub" text-anchor="middle">账号 NetNS 回环 127.0.0.1:3773</text>
+
+  <rect x="631" y="400" width="312" height="65" rx="10" fill="#ffffff" stroke="#bfc0c0" stroke-width="1.4"/>
+  <text x="787" y="427" class="label" text-anchor="middle">客机主网络里的 socat</text>
+  <text x="787" y="449" class="sub" text-anchor="middle">客机回环 127.0.0.1:3773（全账号共享）</text>
+
+  <rect x="631" y="506" width="312" height="65" rx="10" fill="#ffffff" stroke="#bfc0c0" stroke-width="1.4"/>
+  <text x="787" y="533" class="label" text-anchor="middle">Cage 的 TCP 映射</text>
+  <text x="787" y="555" class="sub" text-anchor="middle">客机 127.0.0.1:动态端口</text>
+
+  <!-- Arrows -->
+  <!-- 1. Start Claude -->
+  <path d="M370 192 H629" fill="none" stroke="#4f5d75" stroke-width="2.15" marker-end="url(#ink)"/>
+  <text x="500" y="176" class="label" text-anchor="middle">① 启动 Claude</text>
+  <text x="500" y="216" class="sub" text-anchor="middle">包装脚本</text>
+  <text x="500" y="237" class="sub" text-anchor="middle">cage account run &lt;编号&gt;</text>
+
+  <!-- 2. Call MCP -->
+  <path d="M787 224 V276" fill="none" stroke="#2e5aa8" stroke-width="2.15" marker-end="url(#blue)"/>
+  <text x="803" y="256" class="blue" text-anchor="start">② 调用 MCP</text>
+
+  <!-- 2b. Unix socket across NetNS -->
+  <path d="M787 344 V398" fill="none" stroke="#2e5aa8" stroke-width="2.15" marker-end="url(#blue)"/>
+  <text x="803" y="377" class="blue" text-anchor="start">私有 Unix Socket</text>
+
+  <!-- 2c. Guest socat to dynamic port -->
+  <path d="M787 466 V504" fill="none" stroke="#2e5aa8" stroke-width="2.15" marker-end="url(#blue)"/>
+
+  <!-- 3. Tailscale back to Mac -->
+  <path d="M630 538 H371" fill="none" stroke="#2e5aa8" stroke-width="2.15" marker-end="url(#blue)"/>
+  <text x="500" y="521" class="blue" text-anchor="middle">③ 经 Tailscale 回到 Mac</text>
+
+  <!-- 3b. MCP ingress into T3 -->
+  <path d="M88 538 H60 V192 H87" fill="none" stroke="#2e5aa8" stroke-width="2.15" marker-end="url(#blue)"/>
+
+  <!-- 4. Delegate to Codex -->
+  <path d="M229 224 V266" fill="none" stroke="#4f5d75" stroke-width="2.15" marker-end="url(#ink)"/>
+  <text x="240" y="251" class="sub" text-anchor="start">④ 委派任务</text>
+
+  <!-- Footer note -->
+  <text x="34" y="641" class="sub" text-anchor="start">说明：账号 NetNS、客机主网络和 Mac 各有独立的 3773；未绑定专属代理的账号跳过橙框，直连客机主网络 socat。</text>
+</svg>
